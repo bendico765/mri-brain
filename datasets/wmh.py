@@ -91,7 +91,7 @@ class WMH(torch.utils.data.Dataset):
 
 		# skull stripping on t1w
 		with tempfile.NamedTemporaryFile(suffix=".nii.gz") as tmp:
-			os.system(f"hd-bet -i {input_t1w_filepath} -o {tmp.name} -device {device} --disable_tta --save_bet_mask")
+			os.system(f'hd-bet -i "{input_t1w_filepath}" -o "{tmp.name}" -device {device} --disable_tta --save_bet_mask')
 
 			# loading skull-stripped t1w
 			t1w_brain_nib = nib.load(tmp.name)
@@ -206,17 +206,26 @@ class WMH(torch.utils.data.Dataset):
 			flair_filepath = f"{dataset_root_path}/{flair_filepath}"
 			segmentation_filepath = f"{dataset_root_path}/{segmentation_filepath}"
 
-			# create folder for patient data
-			Path(f'{output_dir_filepath}/{patient_id}').mkdir(parents=True, exist_ok=True)
+			# check if patient folder already exists, otherwise create it
+			if Path(f'{output_dir_filepath}/{patient_id}').is_dir():
+				continue # go to next patient
+			else:
+				try:
+					# create folder for patient data
+					Path(f'{output_dir_filepath}/{patient_id}').mkdir(parents=True, exist_ok=True)
 
-			WMH.preprocess_patient(
-				t1w_filepath,
-				flair_filepath,
-				segmentation_filepath,
-				template_t1w_filepath,
-				f'{output_dir_filepath}/{patient_id}',
-				device
-			)
+					WMH.preprocess_patient(
+						t1w_filepath,
+						flair_filepath,
+						segmentation_filepath,
+						template_t1w_filepath,
+						f'{output_dir_filepath}/{patient_id}',
+						device
+					)
+				except Exception as e:
+					# delete folder so it does not mess up with other executions
+					os.remove(f'{output_dir_filepath}/{patient_id}')
+					print(e.message)
 
 	@staticmethod
 	def get_scans_filepath(dir_path: str):
