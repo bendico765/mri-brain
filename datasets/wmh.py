@@ -7,7 +7,10 @@ from pathlib import Path
 import pandas as pd
 import numpy as np
 import tempfile
+import json
+import shutil
 import os
+import nibabel as nib
 
 
 class WMH(torch.utils.data.Dataset):
@@ -248,6 +251,98 @@ class WMH(torch.utils.data.Dataset):
 			segmentation_filepaths.append(str(segmentation_nifti_filepath))
 
 		return t1_filepaths, flair_filepaths, segmentation_filepaths
+
+	@staticmethod
+	def wmh_preprocessed2nnunet(
+			wmh_original_path: str,
+			wmh_preprocessed_path: str,
+			nnUNet_raw_path: str,
+			nnUNet_dataset_id: str
+	):
+		pass
+		imagesTr_path = f"{nnUNet_raw_path}/Dataset{nnUNet_dataset_id}_WMH/imagesTr"
+		imagesTs_path = f"{nnUNet_raw_path}/Dataset{nnUNet_dataset_id}_WMH/imagesTs"
+		labelsTr_path = f"{nnUNet_raw_path}/Dataset{nnUNet_dataset_id}_WMH/labelsTr"
+
+		# creating folders for samples
+		Path(imagesTr_path).mkdir(parents=True, exist_ok=True)
+		Path(imagesTs_path).mkdir(parents=True, exist_ok=True)
+		Path(labelsTr_path).mkdir(parents=True, exist_ok=True)
+
+		# Loop through the items and delete files
+		for item in Path(imagesTr_path).iterdir():
+			if item.is_file():
+				item.unlink()
+
+		for item in Path(imagesTs_path).iterdir():
+			if item.is_file():
+				item.unlink()
+
+		for item in Path(labelsTr_path).iterdir():
+			if item.is_file():
+				item.unlink()
+
+		df = WMH.get_metadata(wmh_original_path)
+		# This has been commented out since all data is now going to training and validation
+		# training_df = df[df["SET"] == "training"]
+		# testing_df = df[df["SET"] == "test"]
+
+		# creating the manifest
+		dataset_manifest = {
+			"channel_names": {
+				"0": "T1",
+				"1": "FLAIR"
+			},
+			"labels": {
+				"background": 0,
+				"white_matter_hyperintensity": 2
+			},
+			"numTraining": len(df),
+			"file_ending": ".nii.gz",
+		}
+
+		with open(f"{nnUNet_raw_path}/Dataset{nnUNet_dataset_id}_WMH/dataset.json", 'w') as fp:
+			json.dump(dataset_manifest, fp, indent=4)
+
+		# transferring the training data in the nnUNet folder
+		# for index, row in tqdm(training_df.iterrows(), total=len(training_df)):
+		for index, row in tqdm(df.iterrows(), total=len(df)):
+			t1w_output_filename = f"WMH_{index}_0000.nii.gz"
+			flair_output_filename = f"WMH_{index}_0001.nii.gz"
+			segmentation_output_filename = f"WMH_{index}.nii.gz"
+
+			t1w_source_filepath = f"{wmh_preprocessed_path}/{index}/T1w.nii.gz"
+			flair_source_filepath = f"{wmh_preprocessed_path}/{index}/FLAIR.nii.gz"
+			segmentation_source_filepath = f"{wmh_preprocessed_path}/{index}/ROI.nii.gz"
+
+			shutil.copy2(t1w_source_filepath, f"{imagesTr_path}/{t1w_output_filename}")
+			shutil.copy2(flair_source_filepath, f"{imagesTr_path}/{flair_output_filename}")
+
+			# removing the "other patologies" label from segmentation masks
+			segmentation_nib = nib.load(segmentation_source_filepath)
+			segmentation_array = segmentation_nib.get_fdata()
+
+			segmentation_array[segmentation_array == 2] = 0 # setting other patologies as zero
+			segmentation_array[segmentation_array == 1] = 2 # setting WMH label from 1 to 2
+
+			nib.save(
+				nib.Nifti1Image(segmentation_array, affine=segmentation_nib.affine, header=segmentation_nib.header),
+				f"{labelsTr_path}/{segmentation_output_filename}"
+			)
+			#shutil.copy2(segmentation_source_filepath, f"{labelsTr_path}/{segmentation_output_filename}")
+
+		# transferring the testing data in the nnUNet folder
+		"""
+		for index, row in tqdm(testing_df.iterrows(), total=len(testing_df)):
+			t1w_output_filename = f"WMH_{index}_0000.nii.gz"  # {CASE_IDENTIFIER}_{XXXX}.{FILE_ENDING}
+			flair_output_filename = f"WMH_{index}_0001.nii.gz"
+
+			t1w_source_filepath = f'{wmh_preprocessed_path}/{index}/T1w.nii.gz'
+			flair_source_filepath = f'{wmh_preprocessed_path}/{index}/FLAIR.nii.gz'
+
+			shutil.copy2(t1w_source_filepath, f"{imagesTs_path}/{t1w_output_filename}")
+			shutil.copy2(flair_source_filepath, f"{imagesTs_path}/{flair_output_filename}")
+		"""
 
 	def __init__(self, dataset_root_path: str, data_split: Optional[str] = None, center: Optional[str] = None, transform=None):
 		"""

@@ -1,0 +1,4 @@
+wmh_preprocessed_path: /run/media/gianluca/Hard_drive/WMH-preprocessed
+atlas_dataset_root_path: /run/media/gianluca/Hard_drive/ATLAS_R3.0_preprocessed
+wmh_dataset_root_path: /run/media/gianluca/Hard_drive/WMH
+nnUNet_raw_path: /home/gianluca/Documents/nnUNet/nnUNet_raw

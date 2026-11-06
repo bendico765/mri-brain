@@ -1,6 +1,11 @@
 import torch
 from pathlib import Path
 import pandas as pd
+import json
+from tqdm import tqdm
+import shutil
+import nibabel as nib
+import numpy as np
 
 
 class ATLAS(torch.utils.data.Dataset):
@@ -27,6 +32,10 @@ class ATLAS(torch.utils.data.Dataset):
 						metadata_filepath = str(f).replace(f"{data_folder_path}/", "")
 						continue
 
+				# check whether the files exist but are empty
+				if Path(f"{data_folder_path}/{t1w_filepath}").stat().st_size == 0 or Path(f"{data_folder_path}/{mask_filepath}").stat().st_size == 0:
+					continue
+
 				df = pd.read_csv(f"{data_folder_path}/{metadata_filepath}")
 				if len(df) != 0:
 					session_id = df.iloc()[0]["SESSION_ID"]
@@ -51,6 +60,101 @@ class ATLAS(torch.utils.data.Dataset):
 				"T1W FILEPATH",
 				"SEGMENTATION FILEPATH"
 			])
+
+	@staticmethod
+	def atlas2nnunet(
+			dataset_root_path: str,
+			nnUNet_raw_path: str,
+			nnUNet_dataset_id: str
+	):
+		imagesTr_path = f"{nnUNet_raw_path}/Dataset{nnUNet_dataset_id}_ATLAS_v2/imagesTr"
+		imagesTs_path = f"{nnUNet_raw_path}/Dataset{nnUNet_dataset_id}_ATLAS_v2/imagesTs"
+		labelsTr_path = f"{nnUNet_raw_path}/Dataset{nnUNet_dataset_id}_ATLAS_v2/labelsTr"
+		# creating folders for samples
+		Path(imagesTr_path).mkdir(parents=True, exist_ok=True)
+		Path(imagesTs_path).mkdir(parents=True, exist_ok=True)
+		Path(labelsTr_path).mkdir(parents=True, exist_ok=True)
+
+		# Loop through the items and delete files
+		for item in Path(imagesTr_path).iterdir():
+			if item.is_file():
+				item.unlink()
+
+		for item in Path(imagesTs_path).iterdir():
+			if item.is_file():
+				item.unlink()
+
+		for item in Path(labelsTr_path).iterdir():
+			if item.is_file():
+				item.unlink()
+
+		df = ATLAS.get_metadata(dataset_root_path)
+		df.dropna(subset="DATASET", inplace=True)
+		df = df[df["DATASET"] != "ATLAS3"]  # dropping ATLAS3 samples
+
+		# sampling training and testing data
+		#training_df = df[(df["DATASET"] == "Training") | (df["DATASET"] == "Training_ATLAS2")]
+		#testing_df = df[(df["DATASET"] == "Testing") | (df["DATASET"] == "Testing_ATLAS2")]
+
+		# creating the manifest
+		dataset_manifest = {
+			"channel_names": {
+				"0": "T1",
+			},
+			"labels": {
+				"background": 0,
+				"lesion": 1
+			},
+			"numTraining": len(df),
+			"file_ending": ".nii.gz",
+		}
+
+		with open(f"{nnUNet_raw_path}/Dataset{nnUNet_dataset_id}_ATLAS_v2/dataset.json", 'w') as fp:
+			json.dump(dataset_manifest, fp, indent=4)
+
+		# transferring the training data in the nnUNet folder
+		# for _, (_, row) in tqdm(enumerate(training_df.iterrows()), total=len(training_df)):
+		for _, (_, row) in tqdm(enumerate(df.iterrows()), total=len(df)):
+			session_id = row["SESSION ID"]
+
+			t1w_output_filename = f"ATLAS_{session_id}_0000.nii.gz"  # {CASE_IDENTIFIER}_{XXXX}.{FILE_ENDING}
+			segmentation_output_filename = f"ATLAS_{session_id}.nii.gz"  # {CASE_IDENTIFIER}.{FILE_ENDING}
+
+			t1w_source_filepath = f'{dataset_root_path}/{row["T1W FILEPATH"]}'
+			segmentation_source_filepath = f'{dataset_root_path}/{row["SEGMENTATION FILEPATH"]}'
+
+			shutil.copy2(t1w_source_filepath, f"{imagesTr_path}/{t1w_output_filename}")
+			shutil.copy2(segmentation_source_filepath, f"{labelsTr_path}/{segmentation_output_filename}")
+
+			# creating void FLAIR image
+			t1w_nib = nib.load(t1w_source_filepath)
+			zero_array = np.zeros(t1w_nib.shape)
+
+			nib.save(
+				nib.Nifti1Image(zero_array, affine=t1w_nib.affine, header=t1w_nib.header),
+				f"{imagesTr_path}/ATLAS_{session_id}_0001.nii.gz"
+			)
+
+		# transferring the testing data in the nnUNet folder
+		"""
+		for _, (_, row) in tqdm(enumerate(testing_df.iterrows()), total=len(testing_df)):
+			session_id = row["SESSION ID"]
+
+			t1w_output_filename = f"ATLAS_{session_id}_0000.nii.gz"  # {CASE_IDENTIFIER}_{XXXX}.{FILE_ENDING}
+
+			t1w_source_filepath = f'{dataset_root_path}/{row["T1W FILEPATH"]}'
+
+			shutil.copy2(t1w_source_filepath, f"{imagesTs_path}/{t1w_output_filename}")
+
+			# creating void FLAIR image
+			t1w_nib = nib.load(t1w_source_filepath)
+			zero_array = np.zeros(t1w_nib.shape)
+
+			nib.save(
+				nib.Nifti1Image(zero_array, affine=t1w_nib.affine, header=t1w_nib.header),
+				f"{imagesTs_path}/ATLAS_{session_id}_0001.nii.gz"
+			)
+		"""
 
 	def __init__(self):
 		super().__init__()
