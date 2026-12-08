@@ -2,6 +2,7 @@ from datasets.wmh import WMH
 from datasets.atlas import ATLAS
 import yaml
 import argparse
+from nnunetv2.paths import nnUNet_raw, nnUNet_preprocessed, nnUNet_results
 
 parser = argparse.ArgumentParser()
 
@@ -16,7 +17,6 @@ with open(args.config, "r") as f:
 parser.add_argument("--wmh_dataset_root_path", type=str, default=config["wmh_dataset_root_path"])
 parser.add_argument("--atlas_dataset_root_path", type=str, default=config["atlas_dataset_root_path"])
 parser.add_argument("--wmh_preprocessed_path", type=str, default=config["wmh_preprocessed_path"])
-parser.add_argument("--nnUNet_raw_path", type=str, default=config["nnunet_raw_path"])
 parser.add_argument("--t1w_reference_template_filepath", type=str, default=config["t1w_reference_template_filepath"])
 parser.add_argument("--device", type=str, choices=["cpu", "cuda"], default="gpu")
 
@@ -26,7 +26,6 @@ args = parser.parse_args()
 wmh_dataset_root_path = args.wmh_dataset_root_path
 atlas_dataset_root_path = args.atlas_dataset_root_path
 wmh_preprocessed_path = args.wmh_preprocessed_path
-nnUNet_raw_path = args.nnUNet_raw_path
 t1w_reference_template_filepath = args.t1w_reference_template_filepath
 device = args.device
 
@@ -46,7 +45,7 @@ print("#" * 20)
 WMH.wmh_preprocessed2nnunet(
 	wmh_original_path=wmh_dataset_root_path,
 	wmh_preprocessed_path=wmh_preprocessed_path,
-	nnUNet_raw_path=nnUNet_raw_path,
+	nnUNet_raw_path=nnUNet_raw,
 	nnUNet_dataset_id="001"
 )
 
@@ -55,6 +54,6 @@ print("### FORMAT ATLAS TO NNUNET FORMAT")
 print("#" * 20)
 ATLAS.atlas2nnunet(
 	dataset_root_path=atlas_dataset_root_path,
-	nnUNet_raw_path=nnUNet_raw_path,
+	nnUNet_raw_path=nnUNet_raw,
 	nnUNet_dataset_id="002"
 )

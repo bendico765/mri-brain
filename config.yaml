@@ -1,4 +1,5 @@
 wmh_preprocessed_path: /run/media/gianluca/Hard_drive/WMH-preprocessed
 atlas_dataset_root_path: /run/media/gianluca/Hard_drive/ATLAS_R3.0_preprocessed
 wmh_dataset_root_path: /run/media/gianluca/Hard_drive/WMH
+t1w_reference_template_filepath: /run/media/gianluca/Hard_drive/MNI152_T1_1mm_brain.nii.gz
 nnUNet_raw_path: /home/gianluca/Documents/nnUNet/nnUNet_raw
