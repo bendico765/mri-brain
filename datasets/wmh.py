@@ -303,7 +303,13 @@ class WMH(torch.utils.data.Dataset):
 		df = WMH.get_metadata(wmh_original_path)
 
 		# generating the cross validation splits file, stratified on center and machine manufacturer
-		folds = WMH.get_stratified_cross_validation_splits(wmh_original_path, 5)
+		folds = [
+			{
+				"train": ("WMH_" + train_indexes.astype(str)).tolist(),
+				"val": ("WMH_" + val_indexes.astype(str)).tolist()
+			}
+			for (train_indexes, val_indexes) in WMH.get_stratified_cross_validation_splits(wmh_original_path, 5)
+		]
 
 		# saving splits file
 		with open(f"{nnUNet_raw_path}/Dataset{nnUNet_dataset_id}_WMH/splits_final.json", 'w') as fp:

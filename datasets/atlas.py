@@ -117,7 +117,13 @@ class ATLAS(torch.utils.data.Dataset):
 		#testing_df = df[(df["DATASET"] == "Testing") | (df["DATASET"] == "Testing_ATLAS2")]
 
 		# generating the cross validation splits file, stratified on acquisition site
-		folds = ATLAS.get_stratified_cross_validation_splits(dataset_root_path, 5)
+		folds = [
+			{
+				"train": ("ATLAS_" + train_indexes.astype(str)).tolist(),
+				"val": ("ATLAS_" + val_indexes.astype(str)).tolist()
+			}
+			for (train_indexes, val_indexes) in ATLAS.get_stratified_cross_validation_splits(dataset_root_path, 5)
+		]
 
 		# saving splits file
 		with open(f"{nnUNet_raw_path}/Dataset{nnUNet_dataset_id}_ATLAS_v2/splits_final.json", 'w') as fp:
