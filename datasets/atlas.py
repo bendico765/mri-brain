@@ -160,6 +160,7 @@ class ATLAS(torch.utils.data.Dataset):
 			shutil.copy2(segmentation_source_filepath, f"{labelsTr_path}/{segmentation_output_filename}")
 
 			# creating void FLAIR image
+			"""
 			t1w_nib = nib.load(t1w_source_filepath)
 			zero_array = np.zeros(t1w_nib.shape)
 
@@ -167,6 +168,7 @@ class ATLAS(torch.utils.data.Dataset):
 				nib.Nifti1Image(zero_array, affine=t1w_nib.affine, header=t1w_nib.header),
 				f"{imagesTr_path}/ATLAS_{session_id}_0001.nii.gz"
 			)
+			"""
 
 
 	def __init__(self):

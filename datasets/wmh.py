@@ -323,7 +323,7 @@ class WMH(torch.utils.data.Dataset):
 			},
 			"labels": {
 				"background": 0,
-				"white_matter_hyperintensity": 2
+				"white_matter_hyperintensity": 1
 			},
 			"numTraining": len(df),
 			"file_ending": ".nii.gz",
@@ -351,15 +351,13 @@ class WMH(torch.utils.data.Dataset):
 			segmentation_array = segmentation_nib.get_fdata()
 
 			segmentation_array[segmentation_array == 2] = 0 # setting other patologies as zero
-			segmentation_array[segmentation_array == 1] = 2 # setting WMH label from 1 to 2
+			#segmentation_array[segmentation_array == 1] = 2 # setting WMH label from 1 to 2
 
 			nib.save(
 				nib.Nifti1Image(segmentation_array, affine=segmentation_nib.affine, header=segmentation_nib.header),
 				f"{labelsTr_path}/{segmentation_output_filename}"
 			)
-			#shutil.copy2(segmentation_source_filepath, f"{labelsTr_path}/{segmentation_output_filename}")
 
-		# creating the stratified 5-folds based on acquisition centers
 
 	def __init__(self, dataset_root_path: str, data_split: Optional[str] = None, center: Optional[str] = None, transform=None):
 		"""
