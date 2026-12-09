@@ -2,7 +2,6 @@ from typing import Optional
 
 import torch
 from tqdm import tqdm
-import nibabel as nib
 from pathlib import Path
 import pandas as pd
 import numpy as np
@@ -11,6 +10,7 @@ import json
 import shutil
 import os
 import nibabel as nib
+from sklearn.model_selection import StratifiedKFold
 
 
 class WMH(torch.utils.data.Dataset):
@@ -190,6 +190,25 @@ class WMH(torch.utils.data.Dataset):
 			nib.save(output_roi_nib, f"{output_dir_filepath}/ROI.nii.gz")
 
 	@staticmethod
+	def get_stratified_cross_validation_splits(
+			dataset_root_path: str,
+			n_splits: int
+	) -> list:
+		"""
+		Returns the specified number of splits of WMH dataset for cross validation, stratifyng on the
+		center and scanner fields.
+		"""
+		df = WMH.get_metadata(dataset_root_path).reset_index()
+
+		X = df["index"]
+		y = df['CENTER'].astype(str) + "_" + df['SCANNER'].astype(str)
+
+		skf = StratifiedKFold(n_splits=n_splits)
+
+		return [ (train_index, test_index) for (train_index, test_index) in skf.split(X, y)]
+
+
+	@staticmethod
 	def preprocess_dataset(
 			output_dir_filepath: str,
 			dataset_root_path: str,
@@ -259,7 +278,6 @@ class WMH(torch.utils.data.Dataset):
 			nnUNet_raw_path: str,
 			nnUNet_dataset_id: str
 	):
-		pass
 		imagesTr_path = f"{nnUNet_raw_path}/Dataset{nnUNet_dataset_id}_WMH/imagesTr"
 		imagesTs_path = f"{nnUNet_raw_path}/Dataset{nnUNet_dataset_id}_WMH/imagesTs"
 		labelsTr_path = f"{nnUNet_raw_path}/Dataset{nnUNet_dataset_id}_WMH/labelsTr"
@@ -283,9 +301,13 @@ class WMH(torch.utils.data.Dataset):
 				item.unlink()
 
 		df = WMH.get_metadata(wmh_original_path)
-		# This has been commented out since all data is now going to training and validation
-		# training_df = df[df["SET"] == "training"]
-		# testing_df = df[df["SET"] == "test"]
+
+		# generating the cross validation splits file, stratified on center and machine manufacturer
+		folds = WMH.get_stratified_cross_validation_splits(wmh_original_path, 5)
+
+		# saving splits file
+		with open(f"{nnUNet_raw_path}/Dataset{nnUNet_dataset_id}_WMH/splits_final.json", 'w') as fp:
+			json.dump(folds, fp, indent=4)
 
 		# creating the manifest
 		dataset_manifest = {
@@ -331,18 +353,7 @@ class WMH(torch.utils.data.Dataset):
 			)
 			#shutil.copy2(segmentation_source_filepath, f"{labelsTr_path}/{segmentation_output_filename}")
 
-		# transferring the testing data in the nnUNet folder
-		"""
-		for index, row in tqdm(testing_df.iterrows(), total=len(testing_df)):
-			t1w_output_filename = f"WMH_{index}_0000.nii.gz"  # {CASE_IDENTIFIER}_{XXXX}.{FILE_ENDING}
-			flair_output_filename = f"WMH_{index}_0001.nii.gz"
-
-			t1w_source_filepath = f'{wmh_preprocessed_path}/{index}/T1w.nii.gz'
-			flair_source_filepath = f'{wmh_preprocessed_path}/{index}/FLAIR.nii.gz'
-
-			shutil.copy2(t1w_source_filepath, f"{imagesTs_path}/{t1w_output_filename}")
-			shutil.copy2(flair_source_filepath, f"{imagesTs_path}/{flair_output_filename}")
-		"""
+		# creating the stratified 5-folds based on acquisition centers
 
 	def __init__(self, dataset_root_path: str, data_split: Optional[str] = None, center: Optional[str] = None, transform=None):
 		"""

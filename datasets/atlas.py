@@ -6,9 +6,29 @@ from tqdm import tqdm
 import shutil
 import nibabel as nib
 import numpy as np
+from sklearn.model_selection import StratifiedKFold
 
 
 class ATLAS(torch.utils.data.Dataset):
+	@staticmethod
+	def get_stratified_cross_validation_splits(
+			dataset_root_path: str,
+			n_splits: int
+	) -> list:
+		"""
+		Returns the specified number of splits of ATLAS dataset for cross validation, stratifyng on
+		the site field
+		"""
+		atlas_df = ATLAS.get_metadata(dataset_root_path)
+		atlas_df = atlas_df[atlas_df["DATASET"] != "ATLAS3"].dropna(subset=["SESSION ID"])
+
+		X = atlas_df["SESSION ID"]
+		y = atlas_df["SITE"]
+
+		skf = StratifiedKFold(n_splits=n_splits)
+
+		return [(train_index, test_index) for (train_index, test_index) in skf.split(X, y)]
+
 	@staticmethod
 	def get_metadata(data_folder_path: str) -> pd.DataFrame:
 		root_dir = Path(f"{data_folder_path}/ATLAS3_Training_Preprocessed")
@@ -96,6 +116,13 @@ class ATLAS(torch.utils.data.Dataset):
 		#training_df = df[(df["DATASET"] == "Training") | (df["DATASET"] == "Training_ATLAS2")]
 		#testing_df = df[(df["DATASET"] == "Testing") | (df["DATASET"] == "Testing_ATLAS2")]
 
+		# generating the cross validation splits file, stratified on acquisition site
+		folds = ATLAS.get_stratified_cross_validation_splits(dataset_root_path, 5)
+
+		# saving splits file
+		with open(f"{nnUNet_raw_path}/Dataset{nnUNet_dataset_id}_ATLAS_v2/splits_final.json", 'w') as fp:
+			json.dump(folds, fp, indent=4)
+
 		# creating the manifest
 		dataset_manifest = {
 			"channel_names": {
@@ -135,26 +162,6 @@ class ATLAS(torch.utils.data.Dataset):
 				f"{imagesTr_path}/ATLAS_{session_id}_0001.nii.gz"
 			)
 
-		# transferring the testing data in the nnUNet folder
-		"""
-		for _, (_, row) in tqdm(enumerate(testing_df.iterrows()), total=len(testing_df)):
-			session_id = row["SESSION ID"]
-
-			t1w_output_filename = f"ATLAS_{session_id}_0000.nii.gz"  # {CASE_IDENTIFIER}_{XXXX}.{FILE_ENDING}
-
-			t1w_source_filepath = f'{dataset_root_path}/{row["T1W FILEPATH"]}'
-
-			shutil.copy2(t1w_source_filepath, f"{imagesTs_path}/{t1w_output_filename}")
-
-			# creating void FLAIR image
-			t1w_nib = nib.load(t1w_source_filepath)
-			zero_array = np.zeros(t1w_nib.shape)
-
-			nib.save(
-				nib.Nifti1Image(zero_array, affine=t1w_nib.affine, header=t1w_nib.header),
-				f"{imagesTs_path}/ATLAS_{session_id}_0001.nii.gz"
-			)
-		"""
 
 	def __init__(self):
 		super().__init__()
