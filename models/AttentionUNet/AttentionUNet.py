@@ -1,4 +1,6 @@
 from torch import nn
+import torch.nn.functional as F
+import math
 from models.AttentionUNet.unet_modules import UnetConv3, UnetUp3, UnetGridGatingSignal3
 from grid_attention_layer import GridAttentionBlock3D
 from networks_other import init_weights
@@ -70,7 +72,53 @@ class AttentionUNet(nn.Module):
             elif isinstance(m, nn.BatchNorm3d):
                 init_weights(m, init_type='kaiming')
 
-    def forward(self, inputs):
+    def _pad_to_multiple(self, x, divisor=16):
+        """
+        Pads with zeroes the last 3 dimensions of the input tensor to make them a multiple of 16.
+        Default divisor is 16 since this is a 4 level UNet
+        """
+        h, w, d = x.shape[-3:]
+        div_h, div_w, div_d = (divisor, divisor, divisor)
+
+        # Calculate required padding to reach the next multiple
+        pad_h = (div_h - h % div_h) % div_h
+        pad_w = (div_w - w % div_w) % div_w
+        pad_d = (div_d - d % div_d) % div_d
+
+        # Skip padding if dimensions are already valid multiples
+        if pad_h == 0 and pad_w == 0 and pad_d == 0:
+            return x, None
+
+        padding = (0, pad_d, 0, pad_w, 0, pad_h)
+        padded_x = F.pad(x, padding, mode='constant', value=0)
+        return padded_x, (h, w, d)
+
+    def _crop_tensor(self, tensor, orig_size):
+        """
+        Crops a 5D tensor to the unpadded size at a given downsampling scale.
+        """
+        if orig_size is None:
+            return tensor
+
+        h, w, d = orig_size
+        return tensor[:, :, :h, :w, :d]
+
+    def _crop_attention(self, tensor, orig_size, scale_factor=1):
+        """
+        Crops attention tensor leaving untouched the last dimension
+        """
+        if orig_size is None:
+            return tensor
+
+        # h, w, d = [math.ceil(dim / scale_factor) for dim in orig_size]
+        h, w = [math.ceil(dim / scale_factor) for dim in orig_size[:2]]
+        d = orig_size[2]
+        return tensor[:, :, :h, :w, :d]
+
+    def _forward_unet(self, inputs):
+        """
+        Original Attention UNet forward pass without any form of cropping or padding.
+        """
         # Feature Extraction
         conv1 = self.conv1(inputs)
         maxpool1 = self.maxpool1(conv1)
@@ -100,5 +148,26 @@ class AttentionUNet(nn.Module):
         up1 = self.up_concat1(conv1, up2)
 
         final = self.final(up1)
-
         return final, (att4, att3, att2)
+
+    def forward(self, x):
+        # Pad input automatically
+        x, orig_size = self._pad_to_multiple(x)
+
+        out, (att4, att3, att2) = self._forward_unet(x)
+
+        # Crop back to original spatial dimensions if padding was applied
+        out = self._crop_tensor(out, orig_size)
+        att4 = self._crop_attention(att4, orig_size, scale_factor=4)
+        att3 = self._crop_attention(att3, orig_size, scale_factor=2)
+        att2 = self._crop_attention(att2, orig_size, scale_factor=1)
+        """
+        if orig_size is not None:
+            h, w, d = orig_size
+            out = out[:, :, :h, :w, :d] # qui eventualmente sostituire con crop tensor
+
+            att4 = self._crop_attention(att4, orig_size, scale_factor=4)
+            att3 = self._crop_attention(att3, orig_size, scale_factor=2)
+            att2 = self._crop_attention(att2, orig_size, scale_factor=1)
+        """
+        return out, (att4, att3, att2)
