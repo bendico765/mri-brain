@@ -5,7 +5,6 @@ from models.AttentionUNet.unet_modules import UnetConv3, UnetUp3, UnetGridGating
 from grid_attention_layer import GridAttentionBlock3D
 from networks_other import init_weights
 
-# class unet_grid_attention_3D(nn.Module):
 class AttentionUNet(nn.Module):
     def __init__(
         self, 
@@ -161,13 +160,5 @@ class AttentionUNet(nn.Module):
         att4 = self._crop_attention(att4, orig_size, scale_factor=4)
         att3 = self._crop_attention(att3, orig_size, scale_factor=2)
         att2 = self._crop_attention(att2, orig_size, scale_factor=1)
-        """
-        if orig_size is not None:
-            h, w, d = orig_size
-            out = out[:, :, :h, :w, :d] # qui eventualmente sostituire con crop tensor
 
-            att4 = self._crop_attention(att4, orig_size, scale_factor=4)
-            att3 = self._crop_attention(att3, orig_size, scale_factor=2)
-            att2 = self._crop_attention(att2, orig_size, scale_factor=1)
-        """
         return out, (att4, att3, att2)
