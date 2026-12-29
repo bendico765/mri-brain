@@ -1,6 +1,6 @@
 from torch import nn
 from torch.nn import functional as F
-from networks_other import init_weights
+from .networks_other import init_weights
 
 
 class _GridAttentionBlockND(nn.Module):

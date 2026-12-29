@@ -1,9 +1,9 @@
 from torch import nn
 import torch.nn.functional as F
 import math
-from models.AttentionUNet.unet_modules import UnetConv3, UnetUp3, UnetGridGatingSignal3
-from grid_attention_layer import GridAttentionBlock3D
-from networks_other import init_weights
+from .unet_modules import UnetConv3, UnetUp3, UnetGridGatingSignal3
+from .grid_attention_layer import GridAttentionBlock3D
+from .networks_other import init_weights
 
 class AttentionUNet(nn.Module):
     def __init__(

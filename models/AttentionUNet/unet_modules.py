@@ -1,7 +1,7 @@
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
-from networks_other import init_weights
+from .networks_other import init_weights
 
 
 class UnetConv3(nn.Module):
