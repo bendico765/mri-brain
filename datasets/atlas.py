@@ -31,6 +31,10 @@ class ATLAS(torch.utils.data.Dataset):
 
 	@staticmethod
 	def get_metadata(data_folder_path: str) -> pd.DataFrame:
+		"""
+		Reads the Preprocessed ATLAS data folder and returns a table containing for each patient its metadata and
+		the relative (to the preprocessed folder) paths to the t1w and segmentation.
+		"""
 		root_dir = Path(f"{data_folder_path}/ATLAS3_Training_Preprocessed")
 
 		entries = []
@@ -39,6 +43,7 @@ class ATLAS(torch.utils.data.Dataset):
 				if not subject_dir.is_dir():
 					continue
 
+				# search in the folder where are the t1w, lesion mask and patient metadata
 				t1w_filepath, mask_filepath, metadata_filepath = None, None, None
 				subject_scans_path = subject_dir / "ses-1" / "anat"
 				for f in subject_scans_path.iterdir():
@@ -56,6 +61,7 @@ class ATLAS(torch.utils.data.Dataset):
 				if Path(f"{data_folder_path}/{t1w_filepath}").stat().st_size == 0 or Path(f"{data_folder_path}/{mask_filepath}").stat().st_size == 0:
 					continue
 
+				# read csv file of the metadata to extract it (if possible)
 				df = pd.read_csv(f"{data_folder_path}/{metadata_filepath}")
 				if len(df) != 0:
 					session_id = df.iloc()[0]["SESSION_ID"]
@@ -66,6 +72,7 @@ class ATLAS(torch.utils.data.Dataset):
 				else:
 					session_id, atlas2_dataset, days_post_stroke, chronicity, site = None, None, None, None, None
 
+				# save the patient entry
 				entries.append(
 					(session_id, atlas2_dataset, days_post_stroke, chronicity, site, t1w_filepath, mask_filepath))
 
@@ -90,6 +97,7 @@ class ATLAS(torch.utils.data.Dataset):
 		imagesTr_path = f"{nnUNet_raw_path}/Dataset{nnUNet_dataset_id}_ATLAS_v2/imagesTr"
 		imagesTs_path = f"{nnUNet_raw_path}/Dataset{nnUNet_dataset_id}_ATLAS_v2/imagesTs"
 		labelsTr_path = f"{nnUNet_raw_path}/Dataset{nnUNet_dataset_id}_ATLAS_v2/labelsTr"
+
 		# creating folders for samples
 		Path(imagesTr_path).mkdir(parents=True, exist_ok=True)
 		Path(imagesTs_path).mkdir(parents=True, exist_ok=True)
@@ -111,10 +119,6 @@ class ATLAS(torch.utils.data.Dataset):
 		df = ATLAS.get_metadata(dataset_root_path)
 		df.dropna(subset="DATASET", inplace=True)
 		df = df[df["DATASET"] != "ATLAS3"]  # dropping ATLAS3 samples
-
-		# sampling training and testing data
-		#training_df = df[(df["DATASET"] == "Training") | (df["DATASET"] == "Training_ATLAS2")]
-		#testing_df = df[(df["DATASET"] == "Testing") | (df["DATASET"] == "Testing_ATLAS2")]
 
 		# generating the cross validation splits file, stratified on acquisition site
 		folds = [
@@ -159,23 +163,39 @@ class ATLAS(torch.utils.data.Dataset):
 			shutil.copy2(t1w_source_filepath, f"{imagesTr_path}/{t1w_output_filename}")
 			shutil.copy2(segmentation_source_filepath, f"{labelsTr_path}/{segmentation_output_filename}")
 
-			# creating void FLAIR image
-			"""
-			t1w_nib = nib.load(t1w_source_filepath)
-			zero_array = np.zeros(t1w_nib.shape)
-
-			nib.save(
-				nib.Nifti1Image(zero_array, affine=t1w_nib.affine, header=t1w_nib.header),
-				f"{imagesTr_path}/ATLAS_{session_id}_0001.nii.gz"
-			)
-			"""
 
 
-	def __init__(self):
+	def __init__(self, atlas_preprocessed_data_folder: str, transform=None):
 		super().__init__()
+		self.transform = transform
+
+		df = self.get_metadata(atlas_preprocessed_data_folder)
+		df.dropna(subset="DATASET", inplace=True)
+		df = df[df["DATASET"] != "ATLAS3"]  # dropping ATLAS3 samples
+
+		self.t1w_paths = atlas_preprocessed_data_folder + "/" + df["T1W FILEPATH"]
+		self.mask_paths = atlas_preprocessed_data_folder + "/" + df["SEGMENTATION FILEPATH"]
+		self.sites = df["SITE"]
+
+		self.t1w_paths = self.t1w_paths.to_numpy()
+		self.mask_paths = self.mask_paths.to_numpy()
+		self.sites = self.sites.to_numpy()
+
 
 	def __len__(self):
-		return 0
+		return len(self.t1w_paths)
 
 	def __getitem__(self, idx):
-		pass
+		# load MRI volume and mask
+		t1w = nib.load(self.t1w_paths[idx]).get_fdata()
+		mask = nib.load(self.mask_paths[idx]).get_fdata()
+		site = self.sites[idx]
+
+		# convert to tensor
+		t1w = torch.from_numpy(t1w).float().unsqueeze(0)
+		mask = torch.from_numpy(mask).long()
+
+		if self.transform is not None:
+			pass
+
+		return t1w, mask
