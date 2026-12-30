@@ -125,13 +125,13 @@ class LightningEngine(L.LightningModule):
 			att3_upsampled = att3_upsampled[batch_idx, :, math.ceil(w / 2), :, :]
 			att4_upsampled = att4_upsampled[batch_idx, :, math.ceil(w / 2), :, :]
 			fig = create_comparison_figure(
-				image.numpy().T,
-				gt_mask[0, :, :].T,
-				pred_mask[0, :, :].T,
+				image.cpu().numpy().T,
+				gt_mask[0, :, :].cpu().numpy().T,
+				pred_mask[0, :, :].cpu().numpy().T,
 				attn_maps = [
-					att2_upsampled[0, :, :].T,
-					att3_upsampled[0, :, :].T,
-					att4_upsampled[0, :, :].T
+					att2_upsampled[0, :, :].cpu().numpy().T,
+					att3_upsampled[0, :, :].cpu().numpy().T,
+					att4_upsampled[0, :, :].cpu().numpy().T
 				]
 			)
 			tb.add_figure("MRI/sample", fig, self.current_epoch)
