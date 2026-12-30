@@ -1,11 +1,15 @@
 from datasets.synthetic_3d_shapes import Synthetic3DShapesDataset
 from torch.utils.data import DataLoader, TensorDataset, Subset, Dataset
+import torch
 from engine import LightningEngine
 from models import AttentionUNet
 from loss import DiceLoss3D
 from lightning.pytorch.loggers import CSVLogger, TensorBoardLogger
 import lightning as L
 import argparse
+
+g = torch.Generator()
+g.manual_seed(30)
 
 if __name__ == "__main__":
 	parser = argparse.ArgumentParser()
@@ -27,8 +31,8 @@ if __name__ == "__main__":
 	train_dataset = Synthetic3DShapesDataset(num_samples=50, vol_size=64)
 	val_dataset = Synthetic3DShapesDataset(num_samples=20, vol_size=64)
 
-	train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True)
-	val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=True)
+	train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True, generator=g)
+	val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=True, generator=g)
 
 	mymodel = LightningEngine(
 		model=model,
